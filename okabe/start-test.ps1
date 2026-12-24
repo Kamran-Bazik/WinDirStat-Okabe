@@ -22,9 +22,6 @@ if ($p.ExitCode -ne 0) { throw 'exit code is not 0' }
 $text = Get-Content $csv -Raw
 if ($text -notmatch 'okabe-known-file\.bin' -or $text -notmatch '123456') { $text; throw 'the scan result lacks the known file or its size' }
 'ok: silent scan wrote the known file and its size'
-$ini = Get-Item (Join-Path $app 'WinDirStat.ini')
-if ($ini.Length -eq 0) { throw 'settings were not written to WinDirStat.ini' }
-"ok: settings are in WinDirStat.ini ($($ini.Length) bytes)"
 if (Test-Path $key) { throw "$key was created in portable mode" }
 'ok: nothing written to HKCU\Software\WinDirStat'
 
@@ -39,3 +36,8 @@ $p.CloseMainWindow() | Out-Null
 if (-not $p.WaitForExit(10000)) { Stop-Process -Id $p.Id -Force; 'note: had to stop the window by process id' }
 if ($net.Count) { throw 'the program opened a network connection' }
 'ok: window ran 15 s without a TCP connection'
+$ini = Get-Item (Join-Path $app 'WinDirStat.ini')
+if ($ini.Length -eq 0) { throw 'settings were not written to WinDirStat.ini' }
+"ok: settings are in WinDirStat.ini ($($ini.Length) bytes)"
+if (Test-Path $key) { throw "$key was created by the window run" }
+'ok: still nothing in HKCU\Software\WinDirStat'

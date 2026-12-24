@@ -54,10 +54,11 @@ jobs:
           msbuild src\windirstat.sln /m /v:minimal /p:Configuration=Release /p:Platform=x64 /p:Production=1
           if ($LASTEXITCODE) { exit 1 }
           Get-ChildItem src\build
-          git -C src status --short
+          git -C src diff --stat
+          git -C src diff windirstat/Version.h | Out-String
           $exe = 'src\build\WinDirStat_x64.exe'
           $dep = dumpbin /nologo /dependents /imports $exe
-          $dep | Select-String '\.dll'
+          ($dep | Select-String '^\s+\S+\.dll$' | ForEach-Object { $_.Line.Trim() } | Sort-Object -Unique) -join ' '
           if ($dep -match '(?i)winhttp|wininet|ws2_32|urlmon|dnsapi') { throw 'the exe links a network library' }
           'ok: no network library in the imports'
           $raw = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($exe))

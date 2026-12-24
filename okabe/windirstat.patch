@@ -1,5 +1,5 @@
 diff --git a/windirstat/Dialogs/AboutDlg.cpp b/windirstat/Dialogs/AboutDlg.cpp
-index 889cbad9..7186085c 100644
+index 889cbad9..6e5cd42e 100644
 --- a/windirstat/Dialogs/AboutDlg.cpp
 +++ b/windirstat/Dialogs/AboutDlg.cpp
 @@ -157,7 +157,7 @@ CAboutDlg::CAboutDlg()
@@ -7,7 +7,7 @@ index 889cbad9..7186085c 100644
  std::wstring CAboutDlg::GetAppVersion()
  {
 -    return std::format(L"{} ({})\nGit Commit: {}", GetAppTitle(),
-+    return std::format(L"{} ({})\nGit Commit: {}\nOkabe build (unofficial, unsigned)", GetAppTitle(),
++    return std::format(L"{} ({})\nGit Commit: {} - Okabe build (unofficial)", GetAppTitle(),
          _CRT_WIDE(GIT_DATE), _CRT_WIDE(GIT_COMMIT));
  }
  
