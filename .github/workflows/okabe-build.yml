@@ -97,3 +97,17 @@ jobs:
           pwsh -STA -NoProfile -File src\tests\Test-WinDirStat.ps1 -ExePath (Resolve-Path src\build\WinDirStat_x64.exe) -OutputPath "$env:RUNNER_TEMP\wds-report"
           "exit code $LASTEXITCODE"
           exit $LASTEXITCODE
+
+      - name: The same suite on the official exe, to tell our faults from upstream's or the runner's (for information)
+        continue-on-error: true
+        timeout-minutes: 40
+        run: |
+          $zip = "$env:RUNNER_TEMP\official.zip"
+          Invoke-WebRequest "https://github.com/windirstat/windirstat/releases/download/release/v$env:VERSION/WinDirStat.zip" -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne 'C980FEE14389EB3A160415B0A07361900F3630F232501884863FEC40F369A4A4') { throw 'official zip: wrong sha256' }
+          Expand-Archive $zip "$env:RUNNER_TEMP\official"
+          $exe = Get-ChildItem "$env:RUNNER_TEMP\official" -Recurse -Filter *.exe | Where-Object FullName -match 'x64' | Select-Object -First 1
+          $exe.FullName
+          pwsh -STA -NoProfile -File src\tests\Test-WinDirStat.ps1 -ExePath $exe.FullName -OutputPath "$env:RUNNER_TEMP\wds-report-official"
+          "exit code $LASTEXITCODE"
+          exit $LASTEXITCODE
