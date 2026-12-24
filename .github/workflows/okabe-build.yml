@@ -1,0 +1,98 @@
+name: okabe-build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  UPSTREAM: https://github.com/windirstat/windirstat.git
+  SHA: 40d77b693e1e1059aba21412268b3cbaa09cec62
+  VERSION: 2.9.3
+  XXHASH_SHA: e626a72bc2321cd320e953a0ccf1584cad60f363
+
+jobs:
+  build:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get upstream and xxHash at the audited commits
+        shell: bash
+        run: |
+          git config --global core.autocrlf false
+          get() { git init -q "$1"; git -C "$1" fetch -q --depth 1 "$2" "$3"; git -C "$1" checkout -q FETCH_HEAD; test "$(git -C "$1" rev-parse HEAD)" = "$3"; }
+          get src "$UPSTREAM" "$SHA"
+          get xx https://github.com/Cyan4973/xxHash.git "$XXHASH_SHA"
+          mkdir -p src/contrib/xxhash
+          cp xx/xxhash.h xx/xxhash.c src/contrib/xxhash/
+          cd src/contrib/xxhash
+          echo "17973c0dc49d9854ca26caa191f0e12f7a424b68858d9a78de3860d959d85e4b  xxhash.h" >  sums
+          echo "5c3591fe6e6c86a619eb26760e9520e37a6fd5152882ab5ad93f912e2a855966  xxhash.c" >> sums
+          sha256sum -c sums && rm sums
+
+      - name: Apply the Okabe patch
+        shell: bash
+        run: |
+          cd src
+          git apply --index ../okabe/windirstat.patch
+          git diff --cached --stat
+          ! grep -rn 'Invoke-WebRequest\|Invoke-RestMethod' windirstat
+
+      - name: Build
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          "toolset $env:VCToolsVersion, SDK $env:WindowsSDKVersion"
+          msbuild src\windirstat.sln /m /v:minimal /p:Configuration=Release /p:Platform=x64 /p:Production=1
+          if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem src\build
+          git -C src status --short
+          $exe = 'src\build\WinDirStat_x64.exe'
+          $dep = dumpbin /nologo /dependents /imports $exe
+          $dep | Select-String '\.dll'
+          if ($dep -match '(?i)winhttp|wininet|ws2_32|urlmon|dnsapi') { throw 'the exe links a network library' }
+          'ok: no network library in the imports'
+          $raw = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($exe))
+          $raw1 = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($exe)[1..((Get-Item $exe).Length - 1)])
+          if (-not ($raw.Contains('Okabe build') -or $raw1.Contains('Okabe build'))) { throw 'patched About text is missing' }
+          'ok: patched About text is in the exe'
+          $v = (Get-Item $exe).VersionInfo; "$($v.ProductName) $($v.FileVersion)"
+          if (-not $v.FileVersion.StartsWith($env:VERSION)) { throw 'unexpected file version' }
+
+      - name: Start test
+        run: ./okabe/start-test.ps1 -Exe src\build\WinDirStat_x64.exe
+
+      - name: Pack
+        shell: bash
+        run: |
+          mkdir -p dist/WinDirStat
+          cp src/build/WinDirStat_x64.exe dist/WinDirStat/WinDirStat.exe
+          : > dist/WinDirStat/WinDirStat.ini
+          cp src/LICENSE.md dist/WinDirStat/
+          cp xx/LICENSE dist/WinDirStat/LICENSE-xxHash.txt
+          cd dist
+          sha256sum WinDirStat/WinDirStat.exe
+          7z a -tzip "WinDirStat-$VERSION-okabe-x64.zip" WinDirStat > /dev/null
+          rm -r WinDirStat
+          sha256sum *.zip | tee SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windirstat-okabe
+          path: dist/
+
+      - name: Upstream's own test suite (for information)
+        continue-on-error: true
+        timeout-minutes: 40
+        run: |
+          pwsh -STA -NoProfile -File src\tests\Test-WinDirStat.ps1 -ExePath (Resolve-Path src\build\WinDirStat_x64.exe) -OutputPath "$env:RUNNER_TEMP\wds-report"
+          "exit code $LASTEXITCODE"
+          exit $LASTEXITCODE
