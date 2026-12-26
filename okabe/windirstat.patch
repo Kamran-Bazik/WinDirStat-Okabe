@@ -11,6 +11,47 @@ index 889cbad9..6e5cd42e 100644
          _CRT_WIDE(GIT_DATE), _CRT_WIDE(GIT_COMMIT));
  }
  
+diff --git a/windirstat/HelpersInterface.cpp b/windirstat/HelpersInterface.cpp
+index 3502303a..3e39b3f3 100644
+--- a/windirstat/HelpersInterface.cpp
++++ b/windirstat/HelpersInterface.cpp
+@@ -584,7 +584,8 @@ std::wstring GetAppFileName(const std::wstring& ext)
+     // optional substitute extension
+     if (!ext.empty())
+     {
+-        return std::filesystem::path(s).replace_extension(ext);
++        // Okabe: the exe is WinDirStat-Okabe.exe, but its settings file keeps the name WinDirStat.ini
++        return ((std::filesystem::path(s).parent_path() / L"WinDirStat.") += ext).wstring();
+     }
+ 
+     return s;
+diff --git a/windirstat/Version.h b/windirstat/Version.h
+index 13d7bbd6..f2c4ccbb 100644
+--- a/windirstat/Version.h
++++ b/windirstat/Version.h
+@@ -36,5 +36,5 @@
+ 
+ #define STRING_COMPANY              WinDirStat Team
+ #define STRING_COPYRIGHT            "© WinDirStat Team"
+-#define STRING_EXENAME              WinDirStat.exe
++#define STRING_EXENAME              WinDirStat-Okabe.exe
+ #define SOURCE_REPOSITORY           https://github.com/windirstat/windirstat
+diff --git a/windirstat/WinDirStat.cpp b/windirstat/WinDirStat.cpp
+index 8b67fb8b..0e380966 100644
+--- a/windirstat/WinDirStat.cpp
++++ b/windirstat/WinDirStat.cpp
+@@ -357,6 +357,11 @@ bool CDirStatApp::InitInstance()
+     // Load default language just to get bootstrapped
+     Localization::LoadResource(MAKELANGID(LANG_ENGLISH, SUBLANG_NEUTRAL));
+ 
++    // Okabe: the zip has an empty WinDirStat-first-start.ini, so that unzipping never replaces existing settings.
++    // It becomes WinDirStat.ini if there is none yet; otherwise it is removed.
++    const std::wstring firstStart = GetAppFolder() + L"\\WinDirStat-first-start.ini";
++    if (!MoveFile(firstStart.c_str(), GetAppFileName(L"ini").c_str())) DeleteFile(firstStart.c_str());
++
+     // If a local config file is available, use that for settings
+     SetPortableMode(true, true);
+ 
 diff --git a/windirstat/windirstat.vcxproj b/windirstat/windirstat.vcxproj
 index 5fed150b..7d5f169c 100644
 --- a/windirstat/windirstat.vcxproj

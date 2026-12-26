@@ -44,6 +44,7 @@ jobs:
           cd src
           git apply --index ../okabe/windirstat.patch
           git diff --cached --stat
+          python -I ../okabe/look.py . ../look-originals
           ! grep -rn 'Invoke-WebRequest\|Invoke-RestMethod' windirstat
 
       - name: Build
@@ -68,19 +69,26 @@ jobs:
           $v = (Get-Item $exe).VersionInfo; "$($v.ProductName) $($v.FileVersion)"
           if (-not $v.FileVersion.StartsWith($env:VERSION)) { throw 'unexpected file version' }
 
+      - name: Check the exe name and its icon
+        shell: bash
+        run: |
+          mkdir app
+          cp src/build/WinDirStat_x64.exe app/WinDirStat-Okabe.exe
+          python -I okabe/check_exe.py app/WinDirStat-Okabe.exe --icon src/windirstat/res/WinDirStat.ico
+
       - name: Start test
-        run: ./okabe/start-test.ps1 -Exe src\build\WinDirStat_x64.exe
+        run: ./okabe/start-test.ps1 -Exe app\WinDirStat-Okabe.exe
 
       - name: Pack
         shell: bash
         run: |
           mkdir -p dist/WinDirStat
-          cp src/build/WinDirStat_x64.exe dist/WinDirStat/WinDirStat.exe
-          : > dist/WinDirStat/WinDirStat.ini
+          cp app/WinDirStat-Okabe.exe dist/WinDirStat/
+          : > dist/WinDirStat/WinDirStat-first-start.ini
           cp src/LICENSE.md dist/WinDirStat/
           cp xx/LICENSE dist/WinDirStat/LICENSE-xxHash.txt
           cd dist
-          sha256sum WinDirStat/WinDirStat.exe
+          sha256sum WinDirStat/WinDirStat-Okabe.exe
           7z a -tzip "WinDirStat-$VERSION-okabe-x64.zip" WinDirStat > /dev/null
           rm -r WinDirStat
           sha256sum *.zip | tee SHA256SUMS.txt
